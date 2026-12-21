@@ -180,6 +180,11 @@ export function sugerirDestino(catalogo: CatalogoEspecialista[]): DestinoForms |
   return melhor?.destino ?? null;
 }
 
+/** O funil está no catálogo? O destino salvo de um funil que o Forms não tem mais (ex.: o do Forms antigo) não vale. */
+export function funilNoCatalogo(catalogo: readonly CatalogoEspecialista[], funilId: string): boolean {
+  return catalogo.some((e) => e.grupos.some((g) => g.funis.some((f) => f.id === funilId)));
+}
+
 /** Troca dois vizinhos da lista de prioridade (setas ↑↓ da tela). Imutável. */
 export function moverPrioridade(lista: readonly string[], indice: number, direcao: -1 | 1): string[] {
   const alvo = indice + direcao;

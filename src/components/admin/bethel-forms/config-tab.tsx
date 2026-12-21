@@ -33,7 +33,7 @@ export function ConfigTab() {
         <div className="flex items-start gap-2 rounded-lg border border-yellow-800 bg-yellow-900/20 p-3 text-sm text-yellow-300">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Faltam as variáveis <code>BETHEL_FORMS_URL</code> e <code>BETHEL_FORMS_API_KEY</code> no ambiente. Sem elas nada é enviado nem listado.
+            Faltam as variáveis <code>NUCLEO_URL</code> e <code>NUCLEO_API_KEY</code> no ambiente. Sem elas nada é enviado nem listado.
           </span>
         </div>
       )}

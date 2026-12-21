@@ -16,7 +16,7 @@ import {
   validarConfig,
   type OnboardingParaEnvio,
 } from '@/lib/bethel-forms/mapeamento';
-import { classificarResposta } from '@/lib/bethel-forms/status';
+import { classificarResposta, idsDaResposta } from '@/lib/bethel-forms/status';
 import { configDoRascunho, definirAlvo, definirOpcao, formatarDataBR, progressoDasOpcoes, rascunhoDaConfig } from '@/lib/bethel-forms/view';
 import { lerConfigDeValor } from '@/lib/bethel-forms/config';
 import { CONFIG_VAZIA, type CampoDoFunil, type ConfigBethelForms } from '@/lib/bethel-forms/tipos';
@@ -252,30 +252,42 @@ describe('montarEnvio', () => {
 
 describe('classificarResposta — o que é erro, aviso e enviado', () => {
   const ok = (corpo: Record<string, unknown>, httpStatus = 200) => classificarResposta({ chegou: true, httpStatus, corpo });
+  const dados = (d: Record<string, unknown>) => ok({ data: { response_id: null, person_id: null, unmapped_keys: 0, divergences: 0, ...d } });
 
   it('ok e enriquecido = enviado', () => {
-    expect(ok({ ok: true, outcome: 'ok' })).toMatchObject({ status: 'enviado', resultado: 'ok', erro: null });
-    expect(ok({ ok: true, outcome: 'enriquecido' }).status).toBe('enviado');
+    expect(dados({ result: 'ok' })).toMatchObject({ status: 'enviado', resultado: 'ok', erro: null });
+    expect(dados({ result: 'enriquecido' }).status).toBe('enviado');
   });
 
-  it('200 que NÃO virou lead completo é aviso, com o motivo', () => {
-    expect(ok({ outcome: 'no_email' })).toMatchObject({ status: 'aviso', resultado: 'no_email' });
-    expect(ok({ outcome: 'no_email' }).erro).toMatch(/sem lead/);
-    expect(ok({ outcome: 'pendente_mapeamento' }).status).toBe('aviso');
-    expect(ok({ outcome: 'no_answers' }).status).toBe('aviso');
-    expect(ok({ outcome: 'qualquer_coisa' }).status).toBe('aviso');
+  it('2xx retido, sem nada gravado ou com ressalva é aviso, com o motivo', () => {
+    expect(dados({ result: 'pendente_mapeamento' })).toMatchObject({ status: 'aviso', resultado: 'pendente_mapeamento' });
+    expect(dados({ result: 'pendente_mapeamento' }).erro).toMatch(/retida/);
+    expect(dados({ result: 'sem_respostas' }).erro).toMatch(/nada foi gravado/);
+    expect(dados({ result: 'ok_com_aviso', unmapped_keys: 2, post_processing: 'failed' })).toMatchObject({
+      status: 'aviso',
+      erro: 'Entrou no funil, com ressalva: 2 perguntas ficaram sem campo no motor; o pós-processamento (estado, etiquetas e regras) falhou.',
+    });
+    expect(dados({ result: 'qualquer_coisa' }).status).toBe('aviso');
+    expect(ok({ outcome: 'ok' }).status).toBe('aviso');
   });
 
-  it('401, 403, 404, 422 e 5xx são erro, com mensagem útil', () => {
-    expect(ok({ error: 'Token inválido' }, 401).erro).toMatch(/BETHEL_FORMS_API_KEY/);
-    expect(ok({ error: 'Motor pausado' }, 403).erro).toMatch(/pausado/);
-    expect(ok({ error: 'Motor não encontrado' }, 404).erro).toMatch(/salve a configuração/);
-    expect(ok({ error: 'modo inválido' }, 422).erro).toMatch(/modo inválido/);
+  it('401, 403, 404, 422 e 5xx são erro, com mensagem útil e o código do Forms', () => {
+    expect(ok({ error: 'Chave inválida.', code: 'UNAUTHENTICATED' }, 401).erro).toMatch(/NUCLEO_API_KEY/);
+    expect(ok({ error: 'Motor pausado.', code: 'FORBIDDEN' }, 403)).toMatchObject({ status: 'erro', resultado: 'FORBIDDEN' });
+    expect(ok({ error: 'Motor pausado.', code: 'FORBIDDEN' }, 403).erro).toMatch(/pausado/);
+    expect(ok({ error: 'Motor não encontrado.', code: 'NOT_FOUND' }, 404).erro).toMatch(/salve a configuração/);
+    expect(ok({ error: 'ocorridoEm não pode estar no futuro.', code: 'VALIDATION' }, 422).erro).toMatch(/no futuro/);
     expect(ok({ error: 'boom' }, 500)).toMatchObject({ status: 'erro' });
   });
 
   it('rede caindo é erro', () => {
     expect(classificarResposta({ chegou: false, httpStatus: 0, corpo: null, falha: 'timeout' })).toMatchObject({ status: 'erro', erro: 'Sem resposta do Forms: timeout' });
+  });
+
+  it('idsDaResposta lê a resposta e a pessoa do data, só quando são ids', () => {
+    const r = { chegou: true, httpStatus: 200, corpo: { data: { response_id: '3f0c2b9e-6d0a-4a39-9d4a-0c1d2e3f4a5b', person_id: 'lixo' } } };
+    expect(idsDaResposta(r)).toEqual({ responseId: '3f0c2b9e-6d0a-4a39-9d4a-0c1d2e3f4a5b', leadId: null });
+    expect(idsDaResposta({ chegou: false, httpStatus: 0, corpo: null })).toEqual({ responseId: null, leadId: null });
   });
 });
 

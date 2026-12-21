@@ -10,7 +10,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { lerConfig } from './config';
 import { enviarRespostaAoForms } from './cliente';
 import { externalIdDoUsuario, montarEnvio, type OnboardingParaEnvio } from './mapeamento';
-import { classificarResposta } from './status';
+import { classificarResposta, idsDaResposta } from './status';
 import type { EnvioRow, ModoEnvio, StatusEnvio } from './tipos';
 
 export const TABELA_ENVIOS = 'bethel_forms_envios';
@@ -20,10 +20,6 @@ export const MAX_TENTATIVAS_AUTOMATICAS = 5;
 export type ResultadoEnviar =
   | { ok: true; status: StatusEnvio }
   | { ok: false; motivo: 'nao_encontrado' | 'em_andamento' | 'conflito' };
-
-function ehUuid(v: unknown): v is string {
-  return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-}
 
 async function gravarFalha(envioId: string, erro: string, extra: Record<string, unknown> = {}) {
   const admin = await createAdminClient();
@@ -85,6 +81,7 @@ export async function enviar(envioId: string): Promise<ResultadoEnviar> {
 
     const resposta = await enviarRespostaAoForms(montagem.envelope);
     const c = classificarResposta(resposta);
+    const ids = idsDaResposta(resposta);
     const concluiu = c.status === 'enviado' || c.status === 'aviso';
     await admin
       .from(TABELA_ENVIOS)
@@ -95,8 +92,8 @@ export async function enviar(envioId: string): Promise<ResultadoEnviar> {
         erro: c.erro,
         payload: montagem.envelope,
         resposta: resposta.corpo,
-        forms_response_id: ehUuid(resposta.corpo?.responseId) ? resposta.corpo?.responseId : null,
-        forms_lead_id: ehUuid(resposta.corpo?.leadId) ? resposta.corpo?.leadId : null,
+        forms_response_id: ids.responseId,
+        forms_lead_id: ids.leadId,
         enviado_em: concluiu ? new Date().toISOString() : null,
         atualizado_em: new Date().toISOString(),
       })

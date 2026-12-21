@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  funilNoCatalogo,
   moverPrioridade,
   sugerirMapeamento,
   validarConfig,
@@ -76,17 +77,22 @@ export function useBethelFormsConfig() {
       } else {
         setErro(c.erro);
       }
+      const salva = c.ok ? c.data.config : null;
+      const destinoSalvo = salva?.destino ?? null;
+      // Sem catálogo (falhou), confia no destino salvo; com ele, o funil salvo precisa estar lá.
+      const destinoValido = !!destinoSalvo && (!cat.ok || funilNoCatalogo(cat.data.especialistas, destinoSalvo.funilId));
       if (cat.ok) {
         setCatalogo(cat.data.especialistas);
-        // Primeira vez: já vem com o funil 50 Scripts marcado (dá pra trocar).
-        if (c.ok && !c.data.config.destino && cat.data.sugestao) {
+        // Primeira vez, ou destino salvo que o Forms não tem mais: já vem com o funil 50 Scripts marcado e o mapeamento
+        // sugerido (dá pra trocar).
+        if (salva && !destinoValido && cat.data.sugestao) {
           setRascunho((atual) => ({ ...atual, destino: cat.data.sugestao }));
           await carregarCampos(cat.data.sugestao.funilId, true);
         }
       } else if (!c.ok || c.data.formsConfigurado) {
         setErro((atual) => atual ?? cat.erro);
       }
-      if (c.ok && c.data.config.destino) await carregarCampos(c.data.config.destino.funilId, Object.keys(c.data.config.campos).length === 0);
+      if (salva && destinoSalvo && destinoValido) await carregarCampos(destinoSalvo.funilId, Object.keys(salva.campos).length === 0);
       setCarregando(false);
     })();
   }, [carregarCampos]);
@@ -132,7 +138,7 @@ export function useBethelFormsConfig() {
     const corpoCampos = Object.fromEntries(
       Object.entries(rascunho.campos).map(([chave, m]) => [chave, { alvoId: m?.alvoId ?? null, opcoes: m?.opcoes ?? {} }])
     );
-    const r = await chamar<{ config: ConfigBethelForms; motor: { status: string; criado: boolean } | null }>('/api/admin/bethel-forms/config', {
+    const r = await chamar<{ config: ConfigBethelForms; motor: { status: string } | null }>('/api/admin/bethel-forms/config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ destino: rascunho.destino, campos: corpoCampos, prioridadeDesafios: rascunho.prioridadeDesafios }),
@@ -149,9 +155,7 @@ export function useBethelFormsConfig() {
     setAviso(
       motor?.status && motor.status !== 'published'
         ? 'Salvo, mas a entrada "50 Scripts — Onboarding" está pausada no Forms: reative-a lá para os envios entrarem.'
-        : motor?.criado
-          ? 'Salvo. A entrada "50 Scripts — Onboarding" foi criada no funil do Forms.'
-          : 'Salvo.'
+        : 'Salvo.'
     );
   }, [rascunho]);
 

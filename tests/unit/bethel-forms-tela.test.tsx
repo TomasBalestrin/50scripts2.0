@@ -47,7 +47,7 @@ function simularApi(campos: CampoDoFunil[], extra: Record<string, (c: Chamada) =
         ? extra[rota](c)
         : url.startsWith('/api/admin/bethel-forms/config')
           ? c.method === 'PUT'
-            ? { config: { ...CONFIG_VAZIA, motorId: 'motor-1', destino: c.body.destino, campos: {}, prioridadeDesafios: c.body.prioridadeDesafios }, motor: { status: 'published', criado: true } }
+            ? { config: { ...CONFIG_VAZIA, motorId: 'motor-1', destino: c.body.destino, campos: {}, prioridadeDesafios: c.body.prioridadeDesafios }, motor: { status: 'published' } }
             : { config: CONFIG_VAZIA, formsConfigurado: true }
           : url.startsWith('/api/admin/bethel-forms/catalogo')
             ? { especialistas: CATALOGO, sugestao: SUGESTAO }
@@ -77,13 +77,34 @@ describe('ConfigTab', () => {
     expect(salvar.disabled).toBe(false);
     fireEvent.click(salvar);
 
-    await waitFor(() => expect(screen.getByText(/foi criada no funil do Forms/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Salvo.')).toBeTruthy());
     const put = chamadas.find((c) => c.method === 'PUT')!;
     expect(put.body.destino).toMatchObject({ funilId: 'fun1', especialistaId: 'e1', grupoId: 'g1' });
     expect(put.body.campos.business_type.alvoId).toBe('f-nicho');
     expect(Object.keys(put.body.campos.business_type.opcoes)).toHaveLength(BUSINESS_TYPES.length);
     expect(put.body.campos.main_challenges.alvoId).toBe('f-dor');
     expect(put.body.prioridadeDesafios).toEqual([...MAIN_CHALLENGES]);
+  });
+
+  it('destino salvo que o Forms não tem mais (o do Forms antigo): já vem com o funil 50 Scripts e o mapeamento sugerido', async () => {
+    const antiga = { ...CONFIG_VAZIA, ativo: true, motorId: 'motor-antigo', destino: { ...SUGESTAO, especialistaId: 'e-antigo', grupoId: 'g-antigo', funilId: 'fun-antigo' } };
+    simularApi(CAMPOS_IGUAIS, {
+      '/api/admin/bethel-forms/config': (c) =>
+        c.method === 'PUT'
+          ? { config: { ...antiga, motorId: 'motor-novo', destino: c.body.destino }, motor: { status: 'published' } }
+          : { config: antiga, formsConfigurado: true },
+    });
+    render(<ConfigTab />);
+
+    await waitFor(() => expect(screen.getByText(`${BUSINESS_TYPES.length} de ${BUSINESS_TYPES.length} opções ligadas`)).toBeTruthy());
+    expect(screen.getByLabelText('Funil').textContent).toContain('50 Scripts para WhatsApp');
+    expect(chamadas.some((c) => c.url.includes('fun-antigo'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Salvar configuração/ }));
+    await waitFor(() => expect(screen.getByText('Salvo.')).toBeTruthy());
+    const put = chamadas.find((c) => c.method === 'PUT')!;
+    expect(put.body.destino).toMatchObject({ funilId: 'fun1', especialistaId: 'e1', grupoId: 'g1' });
+    expect(put.body.campos.faturamento_mensal.alvoId).toBe('f-fat');
   });
 
   it('opção sem destino: lista o que falta e BLOQUEIA o salvar; ligar a opção libera', async () => {
