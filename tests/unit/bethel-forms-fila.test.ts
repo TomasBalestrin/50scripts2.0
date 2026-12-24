@@ -132,7 +132,7 @@ beforeEach(() => {
   db.profiles = [{ id: 'u-1', email: 'conta@email.com' }];
   seq = 0;
   configMock.mockReset().mockResolvedValue(config());
-  enviarFormsMock.mockReset().mockResolvedValue({ chegou: true, httpStatus: 200, corpo: { ok: true, outcome: 'ok', responseId: '3f0c2b9e-6d0a-4a39-9d4a-0c1d2e3f4a5b', leadId: '7d1c0a52-1111-4222-8333-944455556666' } });
+  enviarFormsMock.mockReset().mockResolvedValue({ chegou: true, httpStatus: 200, corpo: { data: { result: 'ok', response_id: '3f0c2b9e-6d0a-4a39-9d4a-0c1d2e3f4a5b', person_id: '7d1c0a52-1111-4222-8333-944455556666', post_processing: 'processed', entry_result: null, unmapped_keys: 0, divergences: 0, review_item_id: null } } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -154,12 +154,12 @@ describe('enviar', () => {
     expect(linha.payload.respostas.full_name).toBe('Maria Souza');
   });
 
-  it('200 sem lead vira aviso (não erro) e guarda o motivo', async () => {
-    enviarFormsMock.mockResolvedValue({ chegou: true, httpStatus: 200, corpo: { ok: true, outcome: 'no_email' } });
+  it('200 com a resposta retida vira aviso (não erro) e guarda o motivo e o id da resposta', async () => {
+    enviarFormsMock.mockResolvedValue({ chegou: true, httpStatus: 200, corpo: { data: { result: 'pendente_mapeamento', response_id: '3f0c2b9e-6d0a-4a39-9d4a-0c1d2e3f4a5b', person_id: null, divergences: 1 } } });
     const e = envio();
     expect(await enviar(e.id)).toEqual({ ok: true, status: 'aviso' });
-    expect(db.bethel_forms_envios[0]).toMatchObject({ status: 'aviso', resultado: 'no_email' });
-    expect(db.bethel_forms_envios[0].erro).toMatch(/sem lead/);
+    expect(db.bethel_forms_envios[0]).toMatchObject({ status: 'aviso', resultado: 'pendente_mapeamento', forms_response_id: '3f0c2b9e-6d0a-4a39-9d4a-0c1d2e3f4a5b', forms_lead_id: null });
+    expect(db.bethel_forms_envios[0].erro).toMatch(/retida/);
   });
 
   it('Forms fora do ar: erro com mensagem, sem data de envio; dá pra reenviar e então passa', async () => {

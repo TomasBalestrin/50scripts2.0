@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAdminUser } from '@/lib/admin/auth';
 import { lerConfig, salvarConfig } from '@/lib/bethel-forms/config';
-import { buscarCampos, formsConfigurado, garantirMotorNoForms } from '@/lib/bethel-forms/cliente';
+import { buscarCampos, conferirMotorNoForms, FALTAM_VARIAVEIS, formsConfigurado } from '@/lib/bethel-forms/cliente';
 import { completarConfig, validarConfig } from '@/lib/bethel-forms/mapeamento';
 import { PERGUNTAS, camposDoMotor } from '@/lib/bethel-forms/perguntas';
 import type { ConfigBethelForms } from '@/lib/bethel-forms/tipos';
@@ -43,8 +43,8 @@ export async function GET() {
 
 /**
  * PUT /api/admin/bethel-forms/config
- * · com `destino`: grava destino + mapeamento. Confere tudo contra os campos ATUAIS do funil, garante o motor no Forms
- *   (cria se não existir) e só então salva;
+ * · com `destino`: grava destino + mapeamento. Confere tudo contra os campos ATUAIS do funil e contra o motor do funil no
+ *   Forms (a entrada do tipo 50 Scripts, que recebe cada pergunta no mesmo campo) e só então salva;
  * · só com `ativo`: liga/desliga o envio ao vivo (precisa de destino já salvo). A primeira vez que liga grava `ativadoEm`
  *   — o corte do SQL do retroativo.
  */
@@ -61,11 +61,11 @@ export async function PUT(request: NextRequest) {
   try {
     const atual = await lerConfig();
     let proxima: ConfigBethelForms = { ...atual };
-    let motor: { status: string; criado: boolean } | null = null;
+    let motor: { status: string } | null = null;
 
     if (body.destino) {
       if (!formsConfigurado()) {
-        return NextResponse.json({ error: 'Faltam BETHEL_FORMS_URL e BETHEL_FORMS_API_KEY nas variáveis de ambiente.' }, { status: 422 });
+        return NextResponse.json({ error: FALTAM_VARIAVEIS }, { status: 422 });
       }
       const chavesConhecidas = new Set<string>(PERGUNTAS.map((p) => p.chave));
       const campos: ConfigBethelForms['campos'] = {};
@@ -85,10 +85,10 @@ export async function PUT(request: NextRequest) {
       const problemas = validarConfig(proxima, doFunil.campos);
       if (problemas.length > 0) return NextResponse.json({ error: 'Configuração incompleta', problemas }, { status: 422 });
 
-      const garantido = await garantirMotorNoForms(body.destino.funilId, camposDoMotor(proxima.campos));
-      if (!garantido.ok) return NextResponse.json({ error: garantido.erro }, { status: 502 });
-      proxima.motorId = garantido.motorId;
-      motor = { status: garantido.status, criado: garantido.criado };
+      const conferido = await conferirMotorNoForms(body.destino.funilId, camposDoMotor(proxima.campos));
+      if (!conferido.ok) return NextResponse.json({ error: conferido.erro }, { status: conferido.httpStatus === 409 ? 409 : 502 });
+      proxima.motorId = conferido.motorId;
+      motor = { status: conferido.status };
     }
 
     if (body.ativo !== undefined) {
@@ -96,7 +96,7 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ error: 'Salve o destino e o mapeamento antes de ligar o envio.' }, { status: 422 });
       }
       if (body.ativo && !formsConfigurado()) {
-        return NextResponse.json({ error: 'Faltam BETHEL_FORMS_URL e BETHEL_FORMS_API_KEY nas variáveis de ambiente.' }, { status: 422 });
+        return NextResponse.json({ error: FALTAM_VARIAVEIS }, { status: 422 });
       }
       proxima.ativo = body.ativo;
       if (body.ativo && !proxima.ativadoEm) proxima.ativadoEm = new Date().toISOString();

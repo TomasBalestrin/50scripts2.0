@@ -31,7 +31,7 @@ export interface ConfigBethelForms {
   /** Primeira vez que o envio ao vivo foi ligado — é o corte do SQL do retroativo. */
   ativadoEm: string | null;
   destino: DestinoForms | null;
-  /** Motor criado no Forms (forms.id) — a URL de envio é fixa, o motor vai no corpo. */
+  /** O motor do funil no Forms (a entrada do tipo 50 Scripts) — a URL de envio é fixa, o motor vai no corpo. */
   motorId: string | null;
   campos: Partial<Record<ChavePergunta, MapeamentoPergunta>>;
   /** Ordem de prioridade das opções do desafio — só decide respostas antigas com mais de um desafio marcado. */
@@ -47,7 +47,7 @@ export const CONFIG_VAZIA: ConfigBethelForms = {
   prioridadeDesafios: [],
 };
 
-// ———— Catálogo do Forms (espelho de /api/ingest/scripts50 no bethel-forms) ————
+// ———— Catálogo do Forms (o que ./nucleo traduz da API do núcleo) ————
 
 export interface CatalogoFunil {
   id: string;
